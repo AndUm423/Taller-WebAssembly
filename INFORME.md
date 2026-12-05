@@ -1,108 +1,44 @@
-# Informe de taller: Calculadora científica con WebAssembly
+# Informe Taller Práctico: Calculadora Científica con WebAssembly y JavaScript
 
-**Estudiante:** ____________________________________  
-**Asignatura:** Desarrollo de Software / Tecnologías Web  
-**Fecha:** _________________________________________  
-**Navegador y versión:** ____________________________  
-**Sistema operativo:** ______________________________
+**Navegador utilizado:** Brave (motor Chromium / V8)
 
-## 1. Objetivo
+---
 
-Implementar las operaciones de potencia y factorial en lenguaje C, compilarlas a WebAssembly e integrarlas con una interfaz desarrollada en JavaScript. También se busca comprobar el comportamiento de las operaciones frente a entradas límite y comparar el tiempo de ejecución de JavaScript y WebAssembly.
+## 1. Validación de Casos de Prueba (Actividad 4)
 
-## 2. Desarrollo
+**Total de casos aprobados:** `12/12 casos aprobados`
 
-### Actividad 1. Reconocimiento del módulo
+### Explicación técnica de casos seleccionados:
+* **CP-06 (`5.5!` → `Error: Indefinido` / `NaN`):** El factorial clásico está definido únicamente para enteros no negativos ($n \in \mathbb{N}_0$). Al validar `floor(n) != n`, se rechaza la entrada decimal retornando `NAN` en lugar de truncarla silenciosamente a `5!`.
+* **CP-08 (`171!` → `Error: Infinito` / `Infinity`):** El valor de $171!$ ($\approx 1.24 \times 10^{309}$) supera el límite máximo representable por un número de punto flotante IEEE 754 de 64 bits (`double` / `f64`, cuyo máximo es $\approx 1.797 \times 10^{308}$), provocando un desbordamiento (*overflow*) hacia `INFINITY`.
+* **CP-12 (`1000000000!` → `Error: Infinito` instantáneo):** La condición de guarda `if (n > 170.0) return INFINITY;` detiene la ejecución antes de entrar al ciclo `for`, evitando mil millones de iteraciones innecesarias que bloquearían el hilo principal de la interfaz del navegador.
 
-Se inició el servidor local mediante Docker y se abrió la aplicación desde `http://localhost:8000`, evitando la ejecución directa con `file://`. Se comprobó la operación de suma con los valores 8 y 7.
+---
 
-En las herramientas de desarrollo del navegador se inspeccionó el módulo WebAssembly y se localizó la instrucción `f64.add`, utilizada para realizar la suma de valores de punto flotante de 64 bits.
+## 2. Resultados del Benchmark (Actividad 5)
 
-**Resultado de la comprobación:** ___________________________________________
+Mediciones ejecutadas con fase de calentamiento de `200,000` operaciones y `5` corridas de `2,000,000` operaciones cada una:
 
-### Actividad 2. Implementación en C
+| Operación | Promedio JavaScript (ms) | Promedio WebAssembly (ms) | Rango JS (mín / máx) | Rango WASM (mín / máx) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Suma básica** | `25.3 ms` | `34.0 ms` | `15.3 ms / 33.3 ms` | `29.3 ms / 42.9 ms` |
+| **Factorial iterativo** | `49.9 ms` | `56.5 ms` | `46.9 ms / 58.1 ms` | `53.8 ms / 59.8 ms` |
 
-La función `potencia` utiliza `pow()` de la biblioteca `math.h`. Cuando el exponente es cero retorna 1.0. Para una base negativa y un exponente decimal, la función matemática devuelve `NAN`, debido a que el resultado no pertenece al conjunto de los números reales.
+---
 
-La función `factorial` valida que el argumento sea un entero no negativo. Los valores negativos y los números con parte decimal se rechazan mediante `NAN`. Los casos 0 y 1 retornan 1.0. Para valores superiores a 170 se retorna `INFINITY` antes de iniciar el ciclo, evitando iteraciones innecesarias y bloqueos de la interfaz.
+## 3. Preguntas de Cierre
 
-### Actividad 3. Compilación e integración
+1. **¿Qué tarea corresponde a JavaScript y cuál a WebAssembly en este proyecto?**
+   JavaScript gestiona la interfaz de usuario, los eventos del DOM, la máquina de estados de la calculadora y el formateo de resultados, mientras que WebAssembly ejecuta el cálculo numérico puro con tipado estricto de 64 bits (`f64`).
 
-El archivo `src/calculator.c` se compiló con Emscripten dentro de Docker para generar `solucion/calculator.wasm`. En `js/app.js` se conectaron las funciones exportadas `potencia` y `factorial` con los eventos de la calculadora.
+2. **¿Por qué `5.5!` se rechaza y `171!` produce infinito?**
+   `5.5!` se rechaza (`NaN`) porque el factorial solo está definido para números enteros no negativos (`floor(n) == n`), y `171!` produce `Infinity` porque excede el límite máximo representable en el estándar IEEE 754 de doble precisión ($\approx 1.79 \times 10^{308}$).
 
-JavaScript se encarga de recibir las entradas, actualizar la pantalla y gestionar los eventos. WebAssembly ejecuta las operaciones matemáticas y devuelve los resultados a la interfaz.
+3. **Según tus mediciones, ¿cuál fue más rápido en suma y factorial? ¿La diferencia incluye un cambio de contexto del sistema operativo?**
+   Según las mediciones obtenidas, **JavaScript fue más rápido tanto en suma (`25.3 ms` vs `34.0 ms`) como en factorial (`49.9 ms` vs `56.5 ms`)**, porque en operaciones cortas invocadas millones de veces desde un bucle en JS domina la sobrecarga de cruce de frontera (*call boundary overhead*) entre JavaScript y WebAssembly frente al código optimizado por el compilador JIT (TurboFan); esta diferencia ocurre dentro del mismo proceso e hilo del motor del navegador, por lo que **no** incluye un cambio de contexto del sistema operativo.
 
-**Comprobaciones en la interfaz:**
+---
 
-| Operación | Resultado esperado | Resultado observado |
-|---|---:|---:|
-| 2^8 | 256 | __________ |
-| 5! | 120 | __________ |
+## 4. Evidencia Visual
 
-### Actividad 4. Pruebas de validación
-
-Completar la columna de resultado después de ejecutar la suite sobre el módulo compilado (`solucion/calculator.wasm`).
-
-| Caso | Resultado esperado | Resultado obtenido | Estado |
-|---|---|---|---|
-| CP-01 — 15.5 + 4.5 | 20 | __________ | __________ |
-| CP-02 — 8 / 0 | Infinity | __________ | __________ |
-| CP-03 — 0 / 0 | NaN | __________ | __________ |
-| CP-04 — 0! | 1 | __________ | __________ |
-| CP-05 — (-4)! | NaN | __________ | __________ |
-| CP-06 — 5.5! | NaN | __________ | __________ |
-| CP-07 — 170! | 7.2574e+306 aprox. | __________ | __________ |
-| CP-08 — 171! | Infinity | __________ | __________ |
-| CP-09 — 50^0 | 1 | __________ | __________ |
-| CP-10 — 0.5^(-2) | 4 | __________ | __________ |
-| CP-11 — (-4)^0.5 | NaN | __________ | __________ |
-| CP-12 — 1000000000! | Infinity, sin demora prolongada | __________ | __________ |
-
-**Total de casos aprobados:** ____ / 12
-
-#### Explicación de los casos solicitados
-
-- **CP-06:** El factorial clásico está definido para enteros no negativos. Como 5.5 tiene parte decimal, la condición `floor(n) != n` se cumple y la función retorna `NAN`, en lugar de convertir el valor a 5.
-- **CP-08:** El factorial de 171 supera el rango representable por un `double` finito. Por eso la función retorna `INFINITY` al detectar que la entrada es mayor que 170.
-- **CP-12:** La validación `n > 170.0` se realiza antes del ciclo. Así se evita intentar ejecutar mil millones de iteraciones y se retorna `INFINITY` de inmediato.
-
-### Actividad 5. Benchmark y preguntas de cierre
-
-Registrar los promedios que aparecen en el panel de benchmark. Los tiempos dependen del navegador, el procesador y las condiciones de ejecución; por eso deben anotarse los valores obtenidos en el equipo utilizado.
-
-| Operación | JavaScript (promedio) | WebAssembly (promedio) |
-|---|---:|---:|
-| Suma básica | ______ ms | ______ ms |
-| Factorial iterativo | ______ ms | ______ ms |
-
-**1. ¿Qué tarea corresponde a JavaScript y cuál a WebAssembly en este proyecto?**
-
-JavaScript gestiona la interfaz, los eventos de los botones, la validación de las entradas y la actualización de la pantalla. WebAssembly se encarga de ejecutar las operaciones matemáticas implementadas en C y devolver sus resultados.
-
-**2. ¿Por qué 5.5! se rechaza y 171! produce infinito?**
-
-5.5! se rechaza porque el factorial implementado solo acepta enteros no negativos. En cambio, 171! sí corresponde a un entero válido, pero su resultado supera el rango finito de un número `double`, por lo que se representa como infinito.
-
-**3. Según las mediciones, ¿cuál fue más rápido en suma y factorial? ¿La diferencia incluye un cambio de contexto del sistema operativo?**
-
-En la suma, el menor tiempo registrado fue el de ____________________. En el factorial, el menor tiempo fue el de ____________________. La diferencia medida corresponde al tiempo de ejecución de las llamadas y operaciones dentro del mismo proceso del navegador; no implica necesariamente un cambio de contexto del sistema operativo. La llamada desde JavaScript a WebAssembly sí tiene un costo de cruce entre ambos entornos de ejecución.
-
-## 3. Conclusión
-
-La práctica permitió integrar código C compilado a WebAssembly con una interfaz web controlada desde JavaScript. La separación de responsabilidades facilitó mantener la interacción con el usuario en JavaScript y ejecutar las operaciones matemáticas en el módulo WASM.
-
-Las pruebas de borde muestran la importancia de validar el dominio de las operaciones y controlar los límites de representación numérica. En particular, comprobar el valor antes de iniciar el ciclo del factorial evita cálculos innecesarios que podrían afectar la respuesta de la página.
-
-La comparación de rendimiento debe interpretarse a partir de las mediciones realizadas en el equipo utilizado. WebAssembly no es necesariamente más rápido en todas las operaciones, ya que también existe un costo asociado a las llamadas entre JavaScript y el módulo.
-
-## 4. Evidencia
-
-**Captura del panel de la aplicación con el módulo activo, las funciones implementadas y los resultados del benchmark:**
-
-_Insertar aquí la captura tomada durante la ejecución._
-
-## 5. Archivos entregados
-
-- `src/calculator.c`: implementación de potencia y factorial.
-- `js/app.js`: integración de las funciones de WebAssembly.
-- `INFORME.md`: desarrollo, validación, mediciones y conclusiones.
+![Captura del panel de la calculadora y resultados del benchmark](./captura.jpg)
